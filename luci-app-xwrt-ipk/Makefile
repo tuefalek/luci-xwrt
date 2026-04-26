@@ -6,6 +6,13 @@ PKG_RELEASE:=1
 
 include $(INCLUDE_DIR)/package.mk
 
+define Build/Prepare
+endef
+define Build/Configure
+endef
+define Build/Compile
+endef
+
 define Package/luci-app-xwrt
   SECTION:=luci
   CATEGORY:=LuCI
