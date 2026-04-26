@@ -1,0 +1,6 @@
+FROM itdoginfo/openwrt-sdk-apk:09102025
+
+COPY ./luci-app-xwrt-apk /builder/package/feeds/luci/luci-app-xwrt
+
+RUN make defconfig && \
+    make package/luci-app-xwrt/compile V=s -j$(nproc)

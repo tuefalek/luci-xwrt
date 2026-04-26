@@ -1,0 +1,6 @@
+FROM itdoginfo/openwrt-sdk-ipk:24.10.3
+
+COPY ./luci-app-xwrt-ipk /builder/package/feeds/luci/luci-app-xwrt
+
+RUN make defconfig && \
+    make package/luci-app-xwrt/compile V=s -j$(nproc)

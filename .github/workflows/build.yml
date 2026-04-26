@@ -1,0 +1,77 @@
+name: Build packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.package_type }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - package_type: ipk
+          - package_type: apk
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ${{ matrix.package_type }}
+        uses: docker/build-push-action@v6
+        with:
+          file: ./Dockerfile-${{ matrix.package_type }}
+          context: .
+          tags: luci-app-xwrt:ci-${{ matrix.package_type }}
+          build-args: |
+            PKG_VERSION=${{ github.ref_name }}
+
+      - name: Extract artifacts
+        run: |
+          docker create --name extract-${{ matrix.package_type }} luci-app-xwrt:ci-${{ matrix.package_type }}
+          mkdir -p ./bin/${{ matrix.package_type }}
+          docker cp extract-${{ matrix.package_type }}:/builder/bin/packages/. ./bin/${{ matrix.package_type }}/
+          docker rm extract-${{ matrix.package_type }}
+          find ./bin/${{ matrix.package_type }} -name "luci-app-xwrt*"
+
+      - name: Collect packages
+        run: |
+          mkdir -p ./out/${{ matrix.package_type }}
+          find ./bin/${{ matrix.package_type }} \
+            -name "luci-app-xwrt*.${{ matrix.package_type }}" \
+            -exec cp {} ./out/${{ matrix.package_type }}/ \;
+          ls -lh ./out/${{ matrix.package_type }}/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.ref_name }}-${{ matrix.package_type }}
+          path: ./out/${{ matrix.package_type }}/*.${{ matrix.package_type }}
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-${{ github.ref_name }}-*
+          merge-multiple: true
+          path: ./release/
+
+      - name: List release files
+        run: ls -lh ./release/
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ./release/*
+          name: ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true

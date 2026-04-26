@@ -1,0 +1,15 @@
+{
+    "luci-app-xwrt": {
+        "description": "Grant access to xWRT LuCI app",
+        "read": {
+            "ubus": {
+                "xwrt": [ "status", "get_config", "get_logdata" ]
+            }
+        },
+        "write": {
+            "ubus": {
+                "xwrt": [ "action", "set_config" ]
+            }
+        }
+    }
+}

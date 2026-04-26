@@ -1,0 +1,146 @@
+<%+header%>
+<%
+local dispatcher = require "luci.dispatcher"
+local token    = dispatcher.context.authtoken
+local base_url = dispatcher.build_url("admin", "services", "xwrt")
+%>
+
+<style>
+/* ── Stat cards ─────────────────────────────────────── */
+.xwrt-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0.75em;
+    margin-bottom: 1.5em;
+}
+.xwrt-card {
+    border: 1px solid rgba(128,128,128,0.25);
+    border-radius: 4px;
+    padding: 0.75em 1em;
+}
+.xwrt-card-label {
+    font-size: 0.8em;
+    opacity: 0.6;
+    margin-bottom: 0.25em;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.xwrt-card-value { font-size: 1.05em; font-weight: bold; }
+.xwrt-card-value.small { font-size: 0.88em; font-weight: normal; line-height: 1.6; }
+
+/* ── Badge ──────────────────────────────────────────── */
+.badge { display: inline-block; padding: 0.15em 0.6em; border-radius: 3px; font-size: 0.9em; font-weight: bold; }
+.badge-ok      { background: #1a6b2e; color: #7dda8a; }
+.badge-stopped { background: #6b1a1a; color: #da7d7d; }
+
+/* ── Tab-style section headers ──────────────────────── */
+.xwrt-tab-header {
+    display: inline-block;
+    padding: 0.4em 1.1em;
+    border: 1px solid rgba(128,128,128,0.25);
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    font-size: 0.92em;
+    font-weight: bold;
+    margin-bottom: -1px;
+}
+.xwrt-tab-body {
+    border: 1px solid rgba(128,128,128,0.25);
+    border-radius: 0 4px 4px 4px;
+    padding: 1em;
+    margin-bottom: 1.2em;
+}
+
+/* ── Helpers ────────────────────────────────────────── */
+.btn-row  { display: flex; gap: 0.5em; flex-wrap: wrap; }
+.sub-row  { display: flex; gap: 0.5em; align-items: center; margin-bottom: 0.6em; }
+.sub-row input { flex: 1; min-width: 0; }
+.mode-row { display: flex; align-items: center; gap: 1.2em; flex-wrap: wrap; }
+.mode-row label { display: flex; align-items: center; gap: 0.35em; cursor: pointer; }
+.sep { height: 1px; background: rgba(128,128,128,0.2); margin: 0.9em 0; }
+
+/* ── Output box ─────────────────────────────────────── */
+#output-box {
+    display: none;
+    margin-top: 0.75em;
+    background: #111;
+    color: #ccc;
+    padding: 0.6em 0.9em;
+    border-radius: 3px;
+    font-family: monospace;
+    font-size: 0.82em;
+    white-space: pre-wrap;
+    max-height: 180px;
+    overflow-y: auto;
+}
+</style>
+
+<h2><%:xWRT%></h2>
+
+<!-- Stat cards -->
+<div class="xwrt-cards">
+    <div class="xwrt-card">
+        <div class="xwrt-card-label"><%:Status%></div>
+        <div class="xwrt-card-value">
+            <span class="badge badge-stopped" id="st-running">—</span>
+        </div>
+    </div>
+    <div class="xwrt-card">
+        <div class="xwrt-card-label"><%:Config Variant%></div>
+        <div class="xwrt-card-value" id="st-mode">—</div>
+    </div>
+    <div class="xwrt-card">
+        <div class="xwrt-card-label">PID</div>
+        <div class="xwrt-card-value" id="st-pid">—</div>
+    </div>
+    <div class="xwrt-card">
+        <div class="xwrt-card-label"><%:Versions%></div>
+        <div class="xwrt-card-value small">
+            <div id="st-mihomo-ver">—</div>
+            <div id="st-xwrt-ver">—</div>
+        </div>
+    </div>
+</div>
+
+<!-- Service Control -->
+<div class="xwrt-tab-header"><%:Service Control%></div>
+<div class="xwrt-tab-body">
+    <div class="btn-row">
+        <button id="btn-start"   class="btn cbi-button cbi-button-action"><%:Start%></button>
+        <button id="btn-stop"    class="btn cbi-button cbi-button-negative"><%:Stop%></button>
+        <button id="btn-restart" class="btn cbi-button"><%:Restart%></button>
+        <a id="mihomo-ui-link" href="#" target="_blank" class="btn cbi-button"
+           style="opacity:0.4;pointer-events:none;"><%:Mihomo UI%> →</a>
+    </div>
+    <div class="sep"></div>
+    <div class="mode-row">
+        <label><input type="radio" name="xwrt-mode" id="mode-vpn" value="vpn"> VPN <small><%:(all traffic except RU)%></small></label>
+        <label><input type="radio" name="xwrt-mode" id="mode-direct" value="direct"> Direct <small><%:(blocked sites only)%></small></label>
+        <button id="btn-apply-mode" class="btn cbi-button cbi-button-negative"><%:Reset Config%></button>
+    </div>
+    <pre id="output-box"></pre>
+</div>
+
+<!-- Subscription -->
+<div class="xwrt-tab-header"><%:Subscription%></div>
+<div class="xwrt-tab-body">
+    <label style="font-size:0.85em;opacity:0.65;display:block;margin-bottom:0.35em;"><%:Current URL (edit to change):%></label>
+    <div class="sub-row">
+        <input type="text" id="sub-url-input" class="cbi-input-text" placeholder="https://…">
+        <button id="btn-sub-set" class="btn cbi-button cbi-button-action"><%:Set & Update%></button>
+    </div>
+    <div class="btn-row">
+        <button id="btn-update-sub"   class="btn cbi-button"><%:Update Sub%></button>
+        <button id="btn-update-rules" class="btn cbi-button"><%:Update Rules%></button>
+        <button id="btn-update-bin"   class="btn cbi-button"><%:Update Kernel%></button>
+    </div>
+</div>
+
+<script>
+var XWRT = {
+    base:  '<%=base_url%>',
+    token: '<%=token%>'
+};
+</script>
+<script src="/luci-static/resources/xwrt/xwrt.js"></script>
+<%+footer%>

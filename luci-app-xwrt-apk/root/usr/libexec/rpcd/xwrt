@@ -1,0 +1,115 @@
+#!/bin/sh
+. /usr/share/libubox/jshn.sh
+
+XWRT=/usr/bin/xwrt
+MODE_FILE=/etc/mihomo/mode.txt
+SUB_FILE=/etc/mihomo/sub.txt
+CONFIG_FILE=/etc/mihomo/config.yaml
+
+case "$1" in
+  list)
+    cat << 'EOF'
+{
+  "status":     {},
+  "action":     { "action": "String", "mode": "String", "url": "String" },
+  "get_config": {},
+  "set_config": { "content": "String" },
+  "get_logdata":{}
+}
+EOF
+    ;;
+
+  call)
+    read -r INPUT
+    case "$2" in
+
+      status)
+        STATUS=$("$XWRT" status 2>/dev/null | tr '[:upper:]' '[:lower:]')
+        RUNNING=0
+        echo "$STATUS" | grep -q "running" && ! echo "$STATUS" | grep -q "not running" && RUNNING=1
+
+        PID=$(pidof mihomo 2>/dev/null | awk '{print $1}')
+        MODE=$(cat "$MODE_FILE" 2>/dev/null | tr -d '\r\n')
+        SUB=$(cat "$SUB_FILE" 2>/dev/null | tr -d '\r\n')
+        LAN=$(ip addr show br-lan 2>/dev/null \
+              | awk '/inet /{split($2,a,"/"); print a[1]; exit}')
+        VER=$("$XWRT" version 2>/dev/null)
+        XVER=$(echo "$VER" | grep -i 'xwrt' \
+               | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)
+        MVER=$(echo "$VER" | grep -i 'mihomo' \
+               | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)
+
+        json_init
+        json_add_boolean running $RUNNING
+        json_add_string  pid            "$PID"
+        json_add_string  mode           "$MODE"
+        json_add_string  sub_url        "$SUB"
+        json_add_string  lan_ip         "$LAN"
+        json_add_string  xwrt_version   "$XVER"
+        json_add_string  mihomo_version "$MVER"
+        json_dump
+        ;;
+
+      action)
+        json_load "$INPUT"
+        json_get_var ACT action
+        json_get_var MODE mode
+        json_get_var URL  url
+
+        case "$ACT" in
+          start|stop|restart|update-sub|update-rules|update-bin)
+            RESULT=$("$XWRT" "$ACT" 2>&1)
+            ;;
+          mode)
+            case "$MODE" in
+              vpn|direct) RESULT=$("$XWRT" mode "$MODE" 2>&1) ;;
+              *) json_init; json_add_boolean ok 0
+                 json_add_string error "invalid mode"; json_dump; exit 0 ;;
+            esac
+            ;;
+          sub)
+            if [ -n "$URL" ]; then
+              RESULT=$("$XWRT" sub "$URL" 2>&1)
+            else
+              RESULT=$("$XWRT" sub 2>&1)
+            fi
+            ;;
+          *)
+            json_init; json_add_boolean ok 0
+            json_add_string error "unknown action: $ACT"; json_dump; exit 0
+            ;;
+        esac
+
+        json_init
+        json_add_boolean ok 1
+        json_add_string  result "$RESULT"
+        json_dump
+        ;;
+
+      get_config)
+        CONTENT=$(cat "$CONFIG_FILE" 2>/dev/null)
+        json_init
+        json_add_string content "$CONTENT"
+        json_dump
+        ;;
+
+      set_config)
+        json_load "$INPUT"
+        json_get_var CONTENT content
+        printf '%s' "$CONTENT" > "$CONFIG_FILE"
+        RET=$?
+        json_init
+        json_add_boolean ok $([ "$RET" = "0" ] && echo 1 || echo 0)
+        json_dump
+        ;;
+
+      get_logdata)
+        LOG=$(logread 2>/dev/null | grep -i mihomo | tail -50)
+        json_init
+        json_add_string log "$LOG"
+        json_dump
+        ;;
+
+    esac
+    ;;
+esac

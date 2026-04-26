@@ -1,0 +1,10 @@
+{
+    "admin/services/xwrt": {
+        "title": "xWRT",
+        "order": 60,
+        "action": {
+            "type": "firstchild",
+            "recurse": true
+        }
+    }
+}

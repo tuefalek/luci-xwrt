@@ -1,0 +1,85 @@
+<%+header%>
+<%
+local dispatcher = require "luci.dispatcher"
+local log_url = dispatcher.build_url("admin", "services", "xwrt") .. "/logdata"
+%>
+
+<style>
+#log-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    margin-bottom: 0.5em;
+}
+#live-indicator {
+    font-weight: bold;
+    font-size: 0.9em;
+}
+#live-indicator.live   { color: #28a745; }
+#live-indicator.paused { color: #dc3545; }
+#log-pre {
+    background: #1e1e1e;
+    color: #e0e0e0;
+    padding: 0.75em 1em;
+    border-radius: 4px;
+    height: 520px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    font-family: "Courier New", monospace;
+    font-size: 0.8em;
+}
+</style>
+
+<h2><%:Log Viewer%> — <code>logread | grep -i mihomo | tail -50</code></h2>
+
+<div id="log-toolbar">
+    <span id="live-indicator" class="live">● Live</span>
+    <button id="btn-pause" class="btn cbi-button"><%:Pause%></button>
+</div>
+<pre id="log-pre">(loading…)</pre>
+
+<script>
+(function () {
+    var logUrl    = '<%=log_url%>';
+    var paused    = false;
+    var autoScroll = true;
+    var pre       = document.getElementById('log-pre');
+    var indicator = document.getElementById('live-indicator');
+    var btnPause  = document.getElementById('btn-pause');
+
+    function fetchLog() {
+        if (paused) return;
+        fetch(logUrl)
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var text = d.log || '(no log entries)';
+                pre.textContent = text;
+                if (autoScroll) pre.scrollTop = pre.scrollHeight;
+            })
+            .catch(function () {});
+    }
+
+    pre.addEventListener('scroll', function () {
+        autoScroll = pre.scrollHeight - pre.scrollTop <= pre.clientHeight + 20;
+    });
+
+    btnPause.addEventListener('click', function () {
+        paused = !paused;
+        if (paused) {
+            indicator.textContent = '■ Paused';
+            indicator.className   = 'paused';
+            btnPause.textContent  = '<%:Resume%>';
+        } else {
+            indicator.textContent = '● Live';
+            indicator.className   = 'live';
+            btnPause.textContent  = '<%:Pause%>';
+            fetchLog();
+        }
+    });
+
+    fetchLog();
+    setInterval(fetchLog, 3000);
+})();
+</script>
+<%+footer%>
